@@ -189,6 +189,7 @@
       color: #fde047;
       text-align: center;
       min-height: 20px;
+      word-break: break-word;
     }
 
     /* KHUSUS CETAK PRINTER THERMAL (58mm / 80mm) */
@@ -279,7 +280,6 @@
     // ==========================================
     // DAFTAR FRAME (frame1.png - frame3.png)
     // ==========================================
-    // Pastikan file frame1.png, frame2.png, dan frame3.png berada di folder yang sama dengan index.html
     const FRAMES = [
       { id: "frame1", name: "Frame 1", bg: "#0f1e36", border: "#cbd5e1", text: "#f8f5f0", overlaySrc: "frame1.png" },
       { id: "frame2", name: "Frame 2", bg: "#f8f5f0", border: "#94a3b8", text: "#0f1e36", overlaySrc: "frame2.png" },
@@ -287,7 +287,7 @@
     ];
 
     let selectedFrame = FRAMES[0];
-    let capturedPhotos = []; // Menyimpan 4 foto mentah (DataURL)
+    let capturedPhotos = [];
     let isMirrored = true;
     let currentStream = null;
 
@@ -296,7 +296,6 @@
     const ctx = canvas.getContext("2d");
     const cameraSelect = document.getElementById("cameraSelect");
 
-    // Inisialisasi Pilihan Frame
     function renderFrameOptions() {
       const container = document.getElementById("frameSelector");
       container.innerHTML = "";
@@ -313,7 +312,6 @@
       });
     }
 
-    // Deteksi Semua Kamera (Termasuk Webcam Tambahan USB OTG)
     async function loadCameras() {
       try {
         const tempStream = await navigator.mediaDevices.getUserMedia({ video: true });
@@ -330,7 +328,6 @@
           cameraSelect.appendChild(option);
         });
 
-        // Otomatis pilih webcam eksternal jika terdeteksi (biasanya urutan terakhir)
         if (videoDevices.length > 1) {
           cameraSelect.selectedIndex = videoDevices.length - 1;
         }
@@ -368,7 +365,6 @@
       video.classList.toggle("no-mirror", !isMirrored);
     }
 
-    // Proses Pengambilan 4 Foto Otomatis
     async function startPhotoSession() {
       capturedPhotos = [];
       document.getElementById("startBtn").disabled = true;
@@ -430,21 +426,18 @@
         tCtx.scale(-1, 1);
       }
       tCtx.drawImage(video, 0, 0, tempCanvas.width, tempCanvas.height);
-      return tempCanvas.toDataURL("image/jpeg", 0.92);
+      return tempCanvas.toDataURL("image/jpeg", 0.85);
     }
 
-    // Gabungkan 4 Foto + Frame ke Canvas (Ukuran Strip 600 x 1800 px)
     async function composeStrip() {
       const W = 600;
       const H = 1800;
       canvas.width = W;
       canvas.height = H;
 
-      // Background dasar (terlihat jika file PNG belum di-upload atau ada area transparan)
       ctx.fillStyle = selectedFrame.bg;
       ctx.fillRect(0, 0, W, H);
 
-      // Slot 4 Foto (rasio 4:3 -> 520 x 375 px per foto)
       const photoW = 520;
       const photoH = 375;
       const startX = (W - photoW) / 2;
@@ -466,7 +459,6 @@
         }
       }
 
-      // Timpa dengan desain frame PNG (frame1.png / frame2.png / frame3.png)
       let overlayLoaded = false;
       if (selectedFrame.overlaySrc) {
         try {
@@ -478,7 +470,6 @@
         }
       }
 
-      // Cadangan bingkai & teks jika file PNG belum di-upload ke folder
       if (!overlayLoaded) {
         ctx.strokeStyle = selectedFrame.border;
         ctx.lineWidth = 8;
@@ -493,7 +484,6 @@
       }
     }
 
-    // Cetak Langsung ke Printer Thermal Tablet
     function printThermal() {
       const printImg = document.getElementById("printImage");
       printImg.src = canvas.toDataURL("image/png");
@@ -502,7 +492,6 @@
       };
     }
 
-    // Upload ke Google Drive (Folder Unik) & Kirim WhatsApp Otomatis
     async function processAndSendWA() {
       const rawPhone = document.getElementById("waNumber").value.trim();
       if (!rawPhone) {
@@ -510,7 +499,6 @@
         return;
       }
 
-      // Format nomor ke 628xxx
       let formattedPhone = rawPhone.replace(/[^0-9]/g, "");
       if (formattedPhone.startsWith("0")) {
         formattedPhone = "62" + formattedPhone.slice(1);
@@ -522,10 +510,9 @@
       statusEl.innerText = "Mengunggah 4 foto & membuat folder Google Drive...";
 
       try {
-        // 1. Kirim ke Google Apps Script
         const payload = {
           sessionId: formattedPhone.slice(-4) + "_" + Math.floor(100 + Math.random() * 900),
-          combinedImage: canvas.toDataURL("image/png"),
+          combinedImage: canvas.toDataURL("image/jpeg", 0.9),
           photos: capturedPhotos
         };
 
@@ -533,7 +520,14 @@
           method: "POST",
           body: JSON.stringify(payload)
         });
-        const driveData = await driveRes.json();
+
+        const driveText = await driveRes.text();
+        let driveData;
+        try {
+          driveData = JSON.parse(driveText);
+        } catch (parseErr) {
+          throw new Error("Respons Apps Script bukan JSON valid: " + driveText.slice(0, 120));
+        }
 
         if (driveData.status !== "success") {
           throw new Error(driveData.message || "Gagal upload ke Google Drive");
@@ -541,7 +535,6 @@
 
         statusEl.innerText = "Drive siap! Mengirim tautan ke WhatsApp...";
 
-        // 2. Kirim Tautan Folder via API Fonnte
         const waMessage = `Halo! Terima kasih sudah berfoto di *${EVENT_TITLE}*.\n\nBerikut tautan Google Drive khusus berisi 4 foto & frame sesi Anda:\n${driveData.folderUrl}\n\n_Catatan: Simpan/unduh foto Anda kapan saja._`;
 
         const formData = new FormData();
@@ -556,9 +549,9 @@
         const waResult = await waRes.json();
 
         if (waResult.status) {
-          statusEl.innerText = "Berhasil! Link Drive terkirim ke WhatsApp " + rawPhone;
+          statusEl.innerText = "Berhasil! Folder tersimpan & link WA terkirim ke " + rawPhone;
         } else {
-          statusEl.innerText = "Drive tersimpan, namun WA gagal: " + (waResult.reason || "Cek token Fonnte");
+          statusEl.innerText = "Drive tersimpan (" + driveData.folderUrl + "), namun WA gagal: " + (waResult.reason || "Cek token/perangkat Fonnte");
         }
       } catch (error) {
         statusEl.innerText = "Terjadi kesalahan: " + error.message;
@@ -590,7 +583,6 @@
       return new Promise(r => setTimeout(r, ms));
     }
 
-    // Jalankan saat halaman dibuka
     renderFrameOptions();
     composeStrip();
     loadCameras();
